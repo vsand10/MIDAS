@@ -6,7 +6,9 @@
 
 .search__icon {
   position: absolute;
-  left: 14px;
+  left: 18px;
+  width: 22px;
+  height: 22px;
   color: #9a9aa2;
   pointer-events: none;
 }
@@ -42,7 +44,7 @@
 
 .search__clear {
   position: absolute;
-  right: 6px;
+  right: 8px;
   width: 34px;
   height: 34px;
   border: none;
@@ -92,19 +94,13 @@
   outline-offset: 2px;
 }
 
-.search__theme + .search__theme {
-  margin-top: 18px;
+/* ---------- Trending ---------- */
+.search__trending-header {
+  margin-bottom: 2px;
 }
 
-.search__theme-name {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 700;
-  color: var(--midas-blue);
-}
-
-.search__theme-desc {
-  margin: 2px 0 8px;
+.search__subtitle {
+  margin: 0 0 10px;
   font-size: 13px;
   color: var(--midas-muted);
 }
