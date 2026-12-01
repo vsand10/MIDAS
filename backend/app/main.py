@@ -1,5 +1,7 @@
 # Main FastAPI file for starting the MIDAS backend and connecting API routes
 import os
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import httpx
 from dotenv import load_dotenv
@@ -340,6 +342,32 @@ def add_to_watchlist(
     except httpx.HTTPError:
         pass
 
+    # Save the stock price when it is first added to the watchlist.
+    # This becomes the reference price for the 5% alert.
+    alert_base_price = None
+
+    try:
+        response = httpx.get(
+            "https://www.alphavantage.co/query",
+            params={
+                "function": "REALTIME_BULK_QUOTES",
+                "symbol": symbol,
+                "apikey": api_key,
+            },
+            timeout=10.0,
+        )
+
+        response.raise_for_status()
+        data = response.json()
+
+        quotes = data.get("data", [])
+
+        if quotes:
+            alert_base_price = quote_price(quotes[0])
+
+    except httpx.HTTPError:
+        pass
+
     user_ref = db.collection("users").document(uid)
 
     user_ref.set(
@@ -352,13 +380,19 @@ def add_to_watchlist(
     watchlist_ref = user_ref.collection("watchlist").document(symbol)
 
     watchlist_ref.set(
-        {
-            "symbol": symbol,
-            "name": name,
-            "sector": sector,
-            "addedAt": firestore.SERVER_TIMESTAMP,
-        }
-    )
+    {
+        "symbol": symbol,
+        "name": name,
+        "sector": sector,
+        "addedAt": firestore.SERVER_TIMESTAMP,
+        "alertBasePrice": alert_base_price,
+        "alertBaseDate": datetime.now(
+            ZoneInfo("America/New_York")
+        ).date().isoformat(),
+        "upAlertSentToday": False,
+        "downAlertSentToday": False,
+    }
+)
 
     return {
         "symbol": symbol,
@@ -368,22 +402,7 @@ def add_to_watchlist(
     }
 
 
-    # Use the stock symbol as the document ID.
-    # This naturally prevents duplicate stocks.
-    watchlist_ref = user_ref.collection("watchlist").document(symbol)
-
-    watchlist_ref.set(
-        {
-            "symbol": symbol,
-            "addedAt": firestore.SERVER_TIMESTAMP,
-        }
-    )
-
-    return {
-        "symbol": symbol,
-        "added": True,
-    }
-
+    
 # Remove a stock from the current user's watchlist
 @app.delete("/api/watchlist/{symbol}")
 def remove_from_watchlist(
@@ -391,21 +410,289 @@ def remove_from_watchlist(
     user: dict = Depends(get_current_user),
 ):
     uid = user["uid"]
-    sym = symbol.strip().upper()
+    symbol = symbol.upper()
 
-    watchlist_ref = (
-        db.collection("users")
-        .document(uid)
-        .collection("watchlist")
-        .document(sym)
-    )
+    user_ref = db.collection("users").document(uid)
 
+    # Remove the stock from the watchlist.
+    watchlist_ref = user_ref.collection("watchlist").document(symbol)
     watchlist_ref.delete()
 
+    # Remove old alerts for this stock.
+    alerts_ref = (
+        user_ref
+        .collection("alerts")
+        .where("symbol", "==", symbol)
+    )
+
+    for alert_doc in alerts_ref.stream():
+        alert_doc.reference.delete()
+
     return {
-        "symbol": sym,
+        "symbol": symbol,
         "removed": True,
     }
+
+
+# ---------------- Stock Alerts ----------------
+
+ALERT_THRESHOLD_PERCENT = 1.0
+
+
+def get_daily_open(symbol: str, api_key: str) -> tuple[str, float] | None:
+    """Return the newest trading date and its opening price."""
+
+    try:
+        response = httpx.get(
+            "https://www.alphavantage.co/query",
+            params={
+                "function": "TIME_SERIES_DAILY",
+                "symbol": symbol,
+                "apikey": api_key,
+            },
+            timeout=10.0,
+        )
+
+        response.raise_for_status()
+        data = response.json()
+
+    except httpx.HTTPError:
+        return None
+
+    daily = data.get("Time Series (Daily)", {})
+
+    if not daily:
+        return None
+
+    latest_date = max(daily.keys())
+    latest_bar = daily.get(latest_date, {})
+
+    try:
+        opening_price = float(latest_bar.get("1. open"))
+    except (TypeError, ValueError):
+        return None
+
+    return latest_date, opening_price
+
+
+@app.get("/api/alerts")
+def get_alerts(
+    limit: int = 10,
+    user: dict = Depends(get_current_user),
+):
+    uid = user["uid"]
+
+    user_ref = db.collection("users").document(uid)
+
+    watchlist_ref = user_ref.collection("watchlist")
+    watchlist_docs = list(watchlist_ref.stream())
+
+    api_key = os.getenv("ALPHA_VANTAGE_API_KEY")
+
+    if not api_key:
+        raise HTTPException(
+            status_code=500,
+            detail="Alpha Vantage API key is not configured",
+        )
+
+    # Current U.S. market date.
+    today_market_date = datetime.now(
+        ZoneInfo("America/New_York")
+    ).date().isoformat()
+
+    if watchlist_docs:
+        symbols = [doc.id for doc in watchlist_docs]
+
+        try:
+            response = httpx.get(
+                "https://www.alphavantage.co/query",
+                params={
+                    "function": "REALTIME_BULK_QUOTES",
+                    "symbol": ",".join(symbols),
+                    "apikey": api_key,
+                },
+                timeout=10.0,
+            )
+
+            response.raise_for_status()
+            data = response.json()
+
+        except httpx.HTTPError:
+            raise HTTPException(
+                status_code=502,
+                detail="Could not check stock alerts",
+            ) from None
+
+        quotes = data.get("data", [])
+
+        quote_map = {
+            str(quote.get("symbol", "")).upper(): quote
+            for quote in quotes
+        }
+
+        for doc in watchlist_docs:
+            stock = doc.to_dict()
+
+            symbol = doc.id
+
+            quote = quote_map.get(symbol)
+
+            if not quote:
+                continue
+
+            current_price = quote_price(quote)
+
+            if current_price is None:
+                continue
+
+            base_price = stock.get("alertBasePrice")
+            base_date = stock.get("alertBaseDate")
+
+            # If the stock was added today, keep using the
+            # price from when the user added it to the watchlist.
+            if base_date == today_market_date:
+                up_alert_sent = stock.get(
+                    "upAlertSentToday",
+                    False,
+                )
+
+                down_alert_sent = stock.get(
+                    "downAlertSentToday",
+                    False,
+                )
+
+            else:
+                # The stock was added on an earlier day.
+                # Use today's market opening price as the new reference.
+                daily_open = get_daily_open(symbol, api_key)
+
+                if daily_open is None:
+                    continue
+
+                trading_date, opening_price = daily_open
+
+                # Only switch to the opening price if Alpha Vantage
+                # has data for today's trading date.
+                if trading_date != today_market_date:
+                    continue
+
+                base_price = opening_price
+                base_date = trading_date
+
+                doc.reference.update(
+                    {
+                        "alertBasePrice": base_price,
+                        "alertBaseDate": base_date,
+                        "upAlertSentToday": False,
+                        "downAlertSentToday": False,
+                    }
+                )
+
+                up_alert_sent = False
+                down_alert_sent = False
+
+            if base_price is None or base_price <= 0:
+                continue
+
+            percent_change = (
+                (current_price - base_price)
+                / base_price
+            ) * 100
+
+            # Send at most one UP alert for this stock today.
+            if (
+                percent_change >= ALERT_THRESHOLD_PERCENT
+                and not up_alert_sent
+            ):
+                message = (
+                    f"{symbol} moved up "
+                    f"{abs(percent_change):.1f}%"
+                )
+
+                user_ref.collection("alerts").add(
+                    {
+                        "symbol": symbol,
+                        "message": message,
+                        "direction": "up",
+                        "time": firestore.SERVER_TIMESTAMP,
+                        "referencePrice": base_price,
+                        "currentPrice": current_price,
+                        "referenceDate": base_date,
+                    }
+                )
+
+                doc.reference.update(
+                    {
+                        "upAlertSentToday": True,
+                    }
+                )
+
+            # Send at most one DOWN alert for this stock today.
+            elif (
+                percent_change <= -ALERT_THRESHOLD_PERCENT
+                and not down_alert_sent
+            ):
+                message = (
+                    f"{symbol} moved down "
+                    f"{abs(percent_change):.1f}%"
+                )
+
+                user_ref.collection("alerts").add(
+                    {
+                        "symbol": symbol,
+                        "message": message,
+                        "direction": "down",
+                        "time": firestore.SERVER_TIMESTAMP,
+                        "referencePrice": base_price,
+                        "currentPrice": current_price,
+                        "referenceDate": base_date,
+                    }
+                )
+
+                doc.reference.update(
+                    {
+                        "downAlertSentToday": True,
+                    }
+                )
+
+    # Return recent saved alerts.
+    alerts_ref = (
+        user_ref
+        .collection("alerts")
+        .order_by(
+            "time",
+            direction=firestore.Query.DESCENDING,
+        )
+        .limit(min(limit, 50))
+    )
+
+    results = []
+
+    for alert_doc in alerts_ref.stream():
+        alert = alert_doc.to_dict()
+
+        alert_time = alert.get("time")
+
+        results.append(
+            {
+                "id": alert_doc.id,
+                "symbol": alert.get("symbol"),
+                "message": alert.get("message"),
+                "direction": alert.get("direction"),
+                "time": (
+                    alert_time.isoformat()
+                    if alert_time
+                    else None
+                ),
+                "reason": alert.get("reason"),
+            }
+        )
+
+    return results
+
+
+
+
 
 # Included last on purpose: its "/api/stocks/{symbol}" route would otherwise swallow the
 # fixed paths "/api/stocks/search" and "/api/stocks/quotes" defined above.
