@@ -32,7 +32,7 @@ export function AuthProvider({ children }) {
 
     const checkAlerts = async () => {
       try {
-        const alerts = await getAlerts(5);
+        const alerts = await getAlerts(50);
 
         const currentIds = new Set(
           alerts.map((alert) => alert.id)
@@ -46,7 +46,7 @@ export function AuthProvider({ children }) {
             const alertTime = Date.parse(alert.time);
 
             // Notify only alerts created very recently.
-            if (!Number.isNaN(alertTime) && now - alertTime < 10000) {
+            if (!Number.isNaN(alertTime) && now - alertTime < 70000) {
               showStockNotification(
                 alert.symbol,
                 alert.message,

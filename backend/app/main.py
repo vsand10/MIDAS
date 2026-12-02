@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from app.deps import get_current_user, init_firebase
 from app.routers import chat, market, news, why
 from app.routers.sentiment_analysis import router as sentiment_router
-from app.services.alphavantage import quote_price, to_float
+from app.services.alphavantage import entitlement, quote_price, to_float
 from app.stock_detail import router as stock_detail_router
 
 load_dotenv()
@@ -449,6 +449,7 @@ def get_daily_open(symbol: str, api_key: str) -> tuple[str, float] | None:
                 "function": "TIME_SERIES_DAILY",
                 "symbol": symbol,
                 "apikey": api_key,
+                **entitlement(),
             },
             timeout=10.0,
         )
@@ -566,6 +567,13 @@ def get_alerts(
                 # Use today's market opening price as the new reference.
                 daily_open = get_daily_open(symbol, api_key)
 
+                print(
+                    "DAILY OPEN DEBUG:",
+                    symbol,
+                    daily_open,
+                    today_market_date,
+                )
+
                 if daily_open is None:
                     continue
 
@@ -609,7 +617,9 @@ def get_alerts(
                     f"{abs(percent_change):.1f}%"
                 )
 
-                user_ref.collection("alerts").add(
+                alert_id = f"{base_date}_{symbol}_up"
+
+                user_ref.collection("alerts").document(alert_id).set(
                     {
                         "symbol": symbol,
                         "message": message,
@@ -637,7 +647,9 @@ def get_alerts(
                     f"{abs(percent_change):.1f}%"
                 )
 
-                user_ref.collection("alerts").add(
+                alert_id = f"{base_date}_{symbol}_down"
+
+                user_ref.collection("alerts").document(alert_id).set(
                     {
                         "symbol": symbol,
                         "message": message,
