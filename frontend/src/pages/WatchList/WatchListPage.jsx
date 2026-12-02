@@ -14,15 +14,17 @@ export default function WatchlistPage() {
   const alerts = useAsync(() => getAlerts(5), []);
   const [editing, setEditing] = useState(false);
 
+  const reloadWatchlist = watchlist.reload;
   const reloadAlerts = alerts.reload;
 
   useEffect(() => {
     const interval = setInterval(() => {
+      reloadWatchlist();
       reloadAlerts();
     }, 60000);
 
     return () => clearInterval(interval);
-  }, [reloadAlerts]);
+  }, [reloadWatchlist, reloadAlerts]);
   
   const hasStocks = watchlist.data?.length > 0;
 
