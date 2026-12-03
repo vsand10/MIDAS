@@ -613,8 +613,8 @@ def get_alerts(
                 and not up_alert_sent
             ):
                 message = (
-                    f"{symbol} moved up "
-                    f"{abs(percent_change):.1f}%"
+                    f"{symbol} moved up {percent_change:.1f}% "
+                    f"and crossed ${current_price:.2f}"
                 )
 
                 alert_id = f"{base_date}_{symbol}_up"
@@ -642,9 +642,10 @@ def get_alerts(
                 percent_change <= -ALERT_THRESHOLD_PERCENT
                 and not down_alert_sent
             ):
+
                 message = (
-                    f"{symbol} moved down "
-                    f"{abs(percent_change):.1f}%"
+                    f"{symbol} moved down {abs(percent_change):.1f}% "
+                    f"and dropped below ${current_price:.2f}"
                 )
 
                 alert_id = f"{base_date}_{symbol}_down"
