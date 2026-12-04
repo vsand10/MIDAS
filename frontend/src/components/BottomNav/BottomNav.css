@@ -38,3 +38,40 @@
   outline-offset: -4px;
   border-radius: 8px;
 }
+
+/* The icon gets a wrapper so the badge can sit on its top right corner */
+.bottom-nav__icon {
+  position: relative;
+  display: inline-flex;
+  line-height: 0;
+}
+
+/* Red "unread" circle, like the notification badge on an iPhone app icon */
+.bottom-nav__badge {
+  position: absolute;
+  top: -7px;
+  right: -11px;
+  display: grid;
+  place-items: center;
+  box-sizing: border-box;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  border: 2px solid #fff;
+  border-radius: 999px;
+  background: var(--midas-error, #d14343);
+  color: #fff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* Text for screen readers only */
+.bottom-nav__sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
