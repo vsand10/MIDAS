@@ -285,6 +285,7 @@ export async function removeFromWatchlist(symbol) {
 export async function getAlerts(limit = 10) {
   if (!USE_MOCK_DATA) {
     // TODO (real API): return getJson(`/alerts?limit=${limit}`);
+    return getJson(`/alerts?limit=${limit}`);
   }
   await wait();
   return MOCK_ALERTS.slice(0, limit);

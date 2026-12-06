@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import ConfirmModal from "../../components/Modal/ConfirmModal";
 import StockList from "../../components/Stocklist";
@@ -14,6 +14,18 @@ export default function WatchlistPage() {
   const alerts = useAsync(() => getAlerts(5), []);
   const [editing, setEditing] = useState(false);
 
+  const reloadWatchlist = watchlist.reload;
+  const reloadAlerts = alerts.reload;
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      reloadWatchlist();
+      reloadAlerts();
+    }, 60000);
+
+    return () => clearInterval(interval);
+  }, [reloadWatchlist, reloadAlerts]);
+  
   const hasStocks = watchlist.data?.length > 0;
 
   return (
