@@ -5,6 +5,10 @@ import { useAsync } from "../../hooks/useAsync";
 import { getNews, getStock, searchNews } from "../../services/stockservice";
 import "./NewsPage.css";
 
+// A search always shows its loading state for at least this long, even when the server
+// answers instantly from its cache, so pressing Enter visibly does something
+const MIN_SEARCH_MS = 600;
+
 /** Full news list for one stock: /stock/:symbol/news */
 export default function NewsPage() {
   const { symbol } = useParams();
@@ -12,6 +16,7 @@ export default function NewsPage() {
   const navigate = useNavigate();
   const [query, setQuery] = useState("");   // what gets typed in the box
   const [submitted, setSubmitted] = useState("");   // what gets searched on enter
+  const [searchRun, setSearchRun] = useState(0); // goes up on every Enter, so repeating a search re-runs it
 
   const news = useAsync(() => getNews(sym, 30), [sym]);
   // Only used for the title and the ticker pill; the page still works without it
@@ -19,16 +24,26 @@ export default function NewsPage() {
 
   // The search runs on the server when Enter is pressed, not on every keystroke
   const search = useAsync(
-    () => (submitted ? searchNews(sym, submitted) : Promise.resolve(null)),
-    [sym, submitted]
+    () =>
+      submitted
+        ? Promise.all([
+            searchNews(sym, submitted),
+            new Promise((resolve) => setTimeout(resolve, MIN_SEARCH_MS)),
+          ]).then(([result]) => result)
+        : Promise.resolve(null),
+    [sym, submitted, searchRun]
   );
   const searching = Boolean(submitted);
   const active = searching ? search : news;
   const articles = searching ? (search.data?.articles ?? []) : (news.data ?? []);
 
+  const busy = searching && search.loading; // a search is running (the Google part takes a few seconds)
+
   const onSubmit = (e) => {
     e.preventDefault();
+    e.currentTarget.querySelector("input")?.blur(); // stops the flashing cursor and closes the phone keyboard
     setSubmitted(query.trim().length >= 2 ? query.trim() : "");
+    setSearchRun((n) => n + 1);
   };
   const onChange = (e) => {
     setQuery(e.target.value);
@@ -56,7 +71,7 @@ export default function NewsPage() {
 
       <h1 className="page-title news__title">{name} News</h1>
 
-      <form className="news__search" role="search" onSubmit={(e) => e.preventDefault()}>
+      <form className="news__search" role="search" onSubmit={onSubmit}>
         <label htmlFor="news-search" className="visually-hidden">
           Search news
         </label>
@@ -72,12 +87,14 @@ export default function NewsPage() {
           autoComplete="off"
           value={query}
           onChange={onChange}
+          aria-busy={busy}
         />
+        {busy && <span className="news__spinner" role="status" aria-label="Searching" />}
       </form>
 
       <section className="section" aria-live="polite">
         <div className="section__header">
-          <h2 className="section__title">{searching ? "Search results" : "Recent Events"}</h2>
+          <h2 className="section__title">{searching ? `Results for “${submitted}”` : "Recent Events"}</h2>
         </div>
 
         {searching && search.data && !search.data.webSearched && (
@@ -86,9 +103,14 @@ export default function NewsPage() {
           </p>
         )}
 
-        {active.loading && !active.data ? (
+        {busy && (
+          <p className="news__note news__note--busy" role="status">
+            Searching MIDAS news and the web...
+          </p>
+        )}
+
+        {(active.loading && !active.data) || busy ? (
           <div className="news__list">
-            {searching && <p className="news__note">Searching the web...</p>}
             <NewsCardSkeleton count={4} />
           </div>
         ) : active.error ? (
