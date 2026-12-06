@@ -47,3 +47,8 @@
   flex-direction: column;
   gap: 10px;
 }
+.news__note {
+  margin: 0 0 10px;
+  font-size: 13px;
+  color: var(--midas-muted, #6b6b6b)
+}
