@@ -486,6 +486,10 @@ function toSummary(s) {
   const { symbol, name, sector, price, change, changePercent } = s;
   return { symbol, name, sector, price, change, changePercent };
 }
+/** Search screen: today's biggest movers. sector: "All" | "Tech" | "Energy" | "Finance" | "Health" */
+export async function getTrending(sector = "All", limit = 10) {
+  return getJson(`/market/trending?sector=${encodeURIComponent(sector)}&limit=${limit}`);
+}
 
 // ------------------------------------------------------------------
 // MOCK DATA - delete this section once the real API is connected
