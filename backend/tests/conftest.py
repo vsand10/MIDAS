@@ -6,7 +6,14 @@ from fastapi.testclient import TestClient
 
 from app.deps import get_current_user
 from app.routers import market, news, why
-from app.services import alphavantage, gemini, market_service, news_service, why_service
+from app.services import (
+    alphavantage,
+    gemini,
+    market_service,
+    news_search,
+    news_service,
+    why_service,
+)
 
 
 @pytest.fixture(autouse=True)
@@ -14,6 +21,7 @@ def clear_caches():
     """Each test starts with empty caches so results never leak between tests."""
     market_service._cache.clear()
     news_service._cache.clear()
+    news_search._cache.clear()
     why_service._cache.clear()
     alphavantage._listing_cache.clear()
 

@@ -11,6 +11,7 @@
  * The pages won't need any changes.
  */
 import { auth } from "../auth/firebase";
+import { filterArticles } from "../utils/news";
 
 const USE_MOCK_DATA = false;
 const USE_REAL_SEARCH = true;    // If true, the Search screen will call the real API
@@ -48,12 +49,13 @@ const API_BASE = "/api"; // FastAPI backend (proxied by Vite)
  * @property {string} title
  * @property {string} source
  * @property {string} url
- * @property {string} publishedAt           ISO date string
+ * @property {string|null} publishedAt           ISO date string (null for some google results)
  * @property {string} summary
  * @property {string|null} imageUrl
  * @property {{ label: string, score: number|null }|null} sentiment   label e.g. "Somewhat-Bullish"
  * @property {number} relevance             0 to 1, how much the article is about this stock
  * @property {string[]} topics
+ * @property {"web"} [origin]
  *
  * @typedef {Object} TrendingTheme
  * @property {string} theme           "Robotics"
@@ -298,6 +300,26 @@ export async function getNews(symbol, limit = 20) {
   }
   await wait();
   return mockNews(sym).slice(0, limit);
+}
+
+/**
+ * Searches one stock's news on the server (Alpha Vantage feed plus a Google search).
+ * Returns { query, articles[], webSearched }. Articles found through Google have
+ * origin: "web" and may have no publishedAt. webSearched is false when Google
+ * could not be used and the articles come from the feed only.
+ */
+export async function searchNews(symbol, query, limit = 20) {
+  const sym = symbol.toUpperCase();
+  if (!USE_MOCK_DATA) {
+    const q = encodeURIComponent(query.trim());
+    return getJson(`/stocks/${sym}/news/search?q=${q}&limit=${limit}`);
+  }
+  await wait(600);
+  return {
+    query: query.trim(),
+    articles: filterArticles(mockNews(sym), query).slice(0, limit),
+    webSearched: true,
+  };
 }
 
 /**
