@@ -12,6 +12,7 @@ import "./NewsCard.css";
  */
 export default function NewsCard({ article, symbol, changePercent, compact = false }) {
   const sentiment = describeSentiment(article.sentiment?.label);
+  const isWeb = article.origin === "web";  // found by google search
 
   return (
     <a
@@ -28,7 +29,7 @@ export default function NewsCard({ article, symbol, changePercent, compact = fal
         <h3 className="news-card__title">{article.title}</h3>
         {!compact && article.summary && <p className="news-card__summary">{article.summary}</p>}
 
-        {(symbol || sentiment) && (
+        {(symbol || sentiment || isWeb) && (
           <div className="news-card__tags">
             {symbol && (
               <span className="news-card__ticker">
@@ -36,6 +37,7 @@ export default function NewsCard({ article, symbol, changePercent, compact = fal
                 {changePercent != null && <ChangeBadge value={changePercent} />}
               </span>
             )}
+            {isWeb && <span className="news-card__web">Web</span>}
             {sentiment && (
               <span className={`news-card__sentiment is-${sentiment.tone}`}>{sentiment.text}</span>
             )}

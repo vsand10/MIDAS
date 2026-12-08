@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes, useNavigate } from "react-router-dom";
+import { useState } from "react";
 import LoginPage from "./pages/Login/LoginPage";
 import SignUpPage from "./pages/SignupPage/SignupPage";
 import HomePage from "./pages/HomePage/HomePage";
@@ -62,6 +63,20 @@ function ForgotPasswordRoute() {
 
 function ProfileRoute() {
   const navigate = useNavigate();
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  const confirmLogout = async () => {
+    setLoggingOut(true);
+    try {
+      await logOut();
+      navigate("/");
+    } finally {
+      setLoggingOut(false);
+      setLogoutOpen(false);
+    }
+  };
+
   return (
     <ProfilePage
       onLogOut={async () => {
