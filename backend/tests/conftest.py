@@ -5,7 +5,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.deps import get_current_user
-python
 from app.routers import account, market, news, why
 from app.services import (
     alphavantage,
