@@ -17,7 +17,11 @@ export async function requestNotificationPermission() {
 }
 
 
-export function showStockNotification(symbol, message) {
+/**
+ * Shows a browser notification for a stock alert.
+ * `onOpen` runs when the user taps the notification (used to open Stock Detail).
+ */
+export function showStockNotification(symbol, message, onOpen) {
   if (!("Notification" in window)) {
     return;
   }
@@ -26,7 +30,14 @@ export function showStockNotification(symbol, message) {
     return;
   }
 
-  new Notification(`${symbol} Stock Alert`, {
+  const notification = new Notification(`${symbol} Stock Alert`, {
     body: message,
   });
+
+  notification.onclick = (event) => {
+    event.preventDefault(); // do not let the browser open its own tab
+    window.focus(); // bring MIDAS to the front
+    notification.close();
+    onOpen?.();
+  };
 }

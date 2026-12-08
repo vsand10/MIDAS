@@ -1,4 +1,5 @@
 import { NavLink } from "react-router-dom";
+import { useAuth } from "../../auth/AuthContext";
 import "./BottomNav.css";
 
 const ITEMS = [
@@ -8,19 +9,44 @@ const ITEMS = [
   { to: "/profile", label: "Profile", icon: PersonIcon },
 ];
 
+const MAX_BADGE = 9; // more than this shows as "9+"
+
 export default function BottomNav() {
+  const { unreadAlerts } = useAuth();
+
   return (
     <nav className="bottom-nav" aria-label="Main">
-      {ITEMS.map(({ to, label, icon: Icon }) => (
-        <NavLink
-          key={to}
-          to={to}
-          className={({ isActive }) => `bottom-nav__item${isActive ? " is-active" : ""}`}
-        >
-          <Icon />
-          <span>{label}</span>
-        </NavLink>
-      ))}
+      {ITEMS.map(({ to, label, icon: Icon }) => {
+        // Only the Watchlist tab has a badge: new alerts the user has not seen yet
+        const unread = to === "/watchlist" ? unreadAlerts : 0;
+        return (
+          <NavLink
+            key={to}
+            to={to}
+            className={({ isActive }) => `bottom-nav__item${isActive ? " is-active" : ""}`}
+          >
+            {({ isActive }) => (
+              <>
+                <span className="bottom-nav__icon">
+                  <Icon />
+                  {/* Hidden on the Watchlist itself, where the alerts are already visible */}
+                  {unread > 0 && !isActive && (
+                    <>
+                      <span className="bottom-nav__badge" aria-hidden="true">
+                        {unread > MAX_BADGE ? `${MAX_BADGE}+` : unread}
+                      </span>
+                      <span className="bottom-nav__sr">
+                        {unread} new {unread === 1 ? "alert" : "alerts"}
+                      </span>
+                    </>
+                  )}
+                </span>
+                <span>{label}</span>
+              </>
+            )}
+          </NavLink>
+        );
+      })}
     </nav>
   );
 }

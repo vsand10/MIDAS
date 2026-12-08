@@ -10,9 +10,10 @@ from google.cloud import firestore
 from pydantic import BaseModel
 
 from app.deps import get_current_user, init_firebase
-from app.routers import chat, market, news, trending, why
+from app.routers import account, chat, market, news, trending, why
 from app.routers.sentiment_analysis import router as sentiment_router
 from app.services.alphavantage import entitlement, quote_price, to_float
+from app.services.notification_settings import should_notify
 from app.stock_detail import router as stock_detail_router
 
 load_dotenv()
@@ -31,6 +32,7 @@ app.include_router(market.router)
 app.include_router(news.router)
 app.include_router(chat.router)
 app.include_router(why.router)
+app.include_router(account.router)
 app.include_router(trending.router)
 
 
@@ -45,10 +47,7 @@ def home():
 def health():
     return {"status": "ok"}
 
-# Protected route to confirm a Firebase token is accepted
-@app.get("/api/me")
-def me(user: dict = Depends(get_current_user)):
-    return {"uid": user["uid"], "email": user.get("email")}
+# GET /api/me (account info) and /api/me/notification-settings live in app/routers/account.py
 
 
 # Search for stocks using Alpha Vantage
@@ -344,7 +343,7 @@ def add_to_watchlist(
         pass
 
     # Save the stock price when it is first added to the watchlist.
-    # This becomes the reference price for the 5% alert.
+    # This becomes the reference price for the stock alert (see ALERT_THRESHOLD_PERCENT).
     alert_base_price = None
 
     try:
@@ -437,6 +436,9 @@ def remove_from_watchlist(
 
 # ---------------- Stock Alerts ----------------
 
+# How far a stock must move (in percent) from its reference price before an alert is made.
+# One value for every user for now. A later story will let each user set their own, so
+# anything that needs the threshold should read it from here, not repeat the number.
 ALERT_THRESHOLD_PERCENT = 1.0
 
 
@@ -486,6 +488,10 @@ def get_alerts(
 
     user_ref = db.collection("users").document(uid)
 
+    # Respect Profile > Notification Settings: with stock alerts turned off, nothing is
+    # checked and no new alert is made. (Alerts already saved are still listed below.)
+    stock_alerts_on = should_notify(uid, "stockAlerts", db)
+
     watchlist_ref = user_ref.collection("watchlist")
     watchlist_docs = list(watchlist_ref.stream())
 
@@ -502,7 +508,7 @@ def get_alerts(
         ZoneInfo("America/New_York")
     ).date().isoformat()
 
-    if watchlist_docs:
+    if watchlist_docs and stock_alerts_on:
         symbols = [doc.id for doc in watchlist_docs]
 
         try:

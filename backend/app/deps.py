@@ -1,12 +1,14 @@
 # Firebase setup and the login check that protected API routes depend on
 
 import os
+from functools import lru_cache
 
 import firebase_admin
 from fastapi import Depends, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from firebase_admin import auth, credentials
 from google.auth.credentials import AnonymousCredentials
+from google.cloud import firestore
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -57,3 +59,10 @@ def get_current_user(
         raise HTTPException(
             status_code=401, detail="Invalid or expired token"
         ) from None
+
+
+@lru_cache(maxsize=1)
+def get_db():
+    """The Firestore connection, created the first time it is needed (so tests and tools
+    that import this file never need Google credentials)."""
+    return firestore.Client(project=os.getenv("FIREBASE_PROJECT_ID"))

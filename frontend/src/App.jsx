@@ -16,8 +16,7 @@ import WhyMovedPage from "./pages/WhyMoved/WhyMovedPage";
 import SourcesPage from "./pages/WhyMoved/SourcesPage";
 import ChatPage from "./pages/Chat/ChatPage";
 import ChatSourcesPage from "./pages/ChatSources/ChatSourcesPage";
-import ConfirmModal from "./components/Modal/ConfirmModal";
-import "./components/Modal/ConfirmModal.css";
+import ProfilePage from "./pages/Profile/ProfilePage";
 
 
 function LoginRoute() {
@@ -79,39 +78,20 @@ function ProfileRoute() {
   };
 
   return (
-    <main className="page">
-      <h1 className="page-title">Profile</h1>
-      <div className="card empty-state">The full Profile screen is coming soon.</div>
-      <button
-        type="button"
-        className="btn btn--outline"
-        style={{ width: "100%", marginTop: 16 }}
-        onClick={() => setLogoutOpen(true)}
-      >
-        Log Out
-      </button>
-      <ConfirmModal
-        open={logoutOpen}
-        title="Log out of MIDAS?"
-        confirmLabel="Log Out"
-        cancelLabel="Cancel"
-        confirmVariant="danger"
-        busy={loggingOut}
-        onCancel={() => setLogoutOpen(false)}
-        onConfirm={confirmLogout}
-      >
-        <svg className="modal__logout-icon" viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M10 4H4v16h6M13 12h8M17.5 8.5L21 12l-3.5 3.5" />
-        </svg>
-      </ConfirmModal>
-    </main>
+    <ProfilePage
+      onLogOut={async () => {
+        await logOut(); // clears the Firebase session token
+        // replace: the signed-in screens are dropped from history, so Back cannot return to them
+        navigate("/", { replace: true });
+      }}
+    />
   );
 }
 
 export default function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
+    <BrowserRouter>
+      <AuthProvider>
         <Routes>
           {/* Logged-out screens (no bottom nav) */}
           <Route path="/" element={<LoginRoute />} />
@@ -163,7 +143,7 @@ export default function App() {
 
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+      </AuthProvider>
+    </BrowserRouter>
   );
 }

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.deps import get_current_user
-from app.routers import market, news, why
+from app.routers import account, market, news, why
 from app.services import (
     alphavantage,
     gemini,
@@ -50,6 +50,7 @@ def app():
     app.include_router(market.router)
     app.include_router(news.router)
     app.include_router(why.router)
+    app.include_router(account.router)
     return app
 
 
