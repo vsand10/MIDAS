@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { useAuth } from "../../auth/AuthContext";
 import ConfirmModal from "../../components/Modal/ConfirmModal";
 import StockList from "../../components/Stocklist";
 import { ChangeBadge } from "../../components/StockRow/StockRow";
@@ -16,6 +17,12 @@ export default function WatchlistPage() {
 
   const reloadWatchlist = watchlist.reload;
   const reloadAlerts = alerts.reload;
+
+  // The alerts shown here count as read, which clears the red badge on the nav.
+  const { markAlertsRead } = useAuth();
+  useEffect(() => {
+    if (alerts.data) markAlertsRead(alerts.data);
+  }, [alerts.data, markAlertsRead]);
 
   useEffect(() => {
     const interval = setInterval(() => {
