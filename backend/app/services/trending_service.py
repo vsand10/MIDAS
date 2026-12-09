@@ -125,6 +125,14 @@ def get_trending(sector: str = "All", limit: int = 10) -> dict:
 # ------------------------------------------------------------------
 
 
+def get_quotes(symbols: list[str]) -> dict[str, dict]:
+    """Quotes for any symbols, built exactly like the Trending list: {symbol: {price, change,
+    changePercent, day}}. Symbols that cannot be quoted are left out. The Search results,
+    Recent Searches and Watchlist prices use this too, so a stock shows the same numbers on
+    every screen."""
+    return _get_quotes(symbols)
+
+
 def _get_quotes(symbols: list[str]) -> dict[str, dict]:
     now = time.time()
     found = {}

@@ -16,12 +16,17 @@ export function getAccount() {
 export const ALERT_TYPES = [
   {
     key: "stockAlerts",
-    label: "Stock alerts",
-    description: "When a stock on your watchlist moves past your alert threshold.",
+    label: "Price alerts",
+    description: "When a watchlist stock moves past its alert threshold or hits its target price.",
+  },
+  {
+    key: "newsAlerts",
+    label: "News alerts",
+    description: "When new news comes out about a stock on your watchlist.",
   },
 ];
 
-/** @returns {Promise<Record<string, boolean>>} e.g. { stockAlerts: true } */
+/** @returns {Promise<Record<string, boolean>>} e.g. { stockAlerts: true, newsAlerts: true } */
 export function getNotificationSettings() {
   return apiFetch("/api/me/notification-settings");
 }

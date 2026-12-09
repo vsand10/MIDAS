@@ -10,6 +10,7 @@
  *   3. Return data in the same shape as the mock version
  * The pages won't need any changes.
  */
+import { apiFetch } from "../api/client";
 import { auth } from "../auth/firebase";
 import { filterArticles } from "../utils/news";
 
@@ -272,13 +273,32 @@ export async function removeFromWatchlist(symbol) {
   mockWatchlist = mockWatchlist.filter((s) => s !== symbol.toUpperCase());
 }
 
-// ---------------- Price alerts ----------------
+/**
+ * Changes a watchlist stock's alert settings. Send only what changes:
+ *   thresholdPercent: number sets the percent move that alerts, null puts back the default
+ *   targetPrice:      number sets (or re-arms) a one-time target price, null removes it
+ * Returns the stock's saved alert settings. Throws with the server's message
+ * (for example "The stock is already at that price").
+ * @param {string} symbol
+ * @param {{ thresholdPercent?: number|null, targetPrice?: number|null }} changes
+ */
+export async function updateWatchlistAlerts(symbol, changes) {
+  return apiFetch(`${API_BASE}/watchlist/${encodeURIComponent(symbol)}/alerts`, {
+    method: "PATCH",
+    body: JSON.stringify(changes),
+  });
+}
+
+// ---------------- Alerts ----------------
 /**
  * @typedef {Object} Alert
  * @property {string} id
  * @property {string} symbol          "NVDA"
  * @property {string} message         "NVDA crossed $875"
- * @property {"up"|"down"} direction  price moved up through, or dropped below, the level
+ * @property {"price"|"target"|"news"} type  percent move, one-time target price, or new news
+ * @property {"up"|"down"|null} direction    price alerts: up through, or down below, the level.
+ *                                           null for news alerts
+ * @property {string|null} url        news alerts: the newest article's link
  * @property {string} time            ISO date string of when it triggered
  * @property {string|null} reason     short "why", e.g. "Earnings catalyst"
  */

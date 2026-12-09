@@ -1,7 +1,7 @@
 import os
-from dotenv import load_dotenv
-from apify_client import ApifyClient
 
+from apify_client import ApifyClient
+from dotenv import load_dotenv
 
 load_dotenv()
 

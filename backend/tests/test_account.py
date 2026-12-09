@@ -116,24 +116,34 @@ def test_account_needs_login(logged_out_client):
 def test_settings_default_to_everything_on(account_client):
     res = account_client.get("/api/me/notification-settings")
     assert res.status_code == 200
-    assert res.json() == {"stockAlerts": True}
+    assert res.json() == {"stockAlerts": True, "newsAlerts": True}
 
 
 def test_changing_a_toggle_saves_it(account_client, db):
     res = account_client.put("/api/me/notification-settings", json={"stockAlerts": False})
     assert res.status_code == 200
-    assert res.json() == {"stockAlerts": False}
+    assert res.json() == {"stockAlerts": False, "newsAlerts": True}
     assert db.users[UID]["notificationSettings"]["stockAlerts"] is False
+
+
+def test_price_and_news_toggles_are_separate(account_client):
+    """Turning news alerts off leaves price alerts on, and the other way round."""
+    res = account_client.put("/api/me/notification-settings", json={"newsAlerts": False})
+    assert res.json() == {"stockAlerts": True, "newsAlerts": False}
+    res = account_client.put("/api/me/notification-settings", json={"stockAlerts": False})
+    assert res.json() == {"stockAlerts": False, "newsAlerts": False}
+    res = account_client.put("/api/me/notification-settings", json={"newsAlerts": True})
+    assert res.json() == {"stockAlerts": False, "newsAlerts": True}
 
 
 def test_saved_settings_are_still_there_next_time(account_client):
     """AC 2: log out, log back in -> the same settings (they live on the account)."""
     account_client.put("/api/me/notification-settings", json={"stockAlerts": False})
     res = account_client.get("/api/me/notification-settings")
-    assert res.json() == {"stockAlerts": False}
+    assert res.json() == {"stockAlerts": False, "newsAlerts": True}
     account_client.put("/api/me/notification-settings", json={"stockAlerts": True})
     res = account_client.get("/api/me/notification-settings")
-    assert res.json() == {"stockAlerts": True}
+    assert res.json() == {"stockAlerts": True, "newsAlerts": True}
 
 
 def test_saving_settings_keeps_the_rest_of_the_account(account_client, db):
@@ -147,9 +157,15 @@ def test_settings_reject_unknown_or_wrong_values(account_client):
     assert (
         account_client.put("/api/me/notification-settings", json={"nope": True}).status_code == 422
     )
-    # there is no news alert type (yet), so it must not be accepted or saved
+    # only real alert types are accepted
     assert (
-        account_client.put("/api/me/notification-settings", json={"newsAlerts": False}).status_code
+        account_client.put("/api/me/notification-settings", json={"emailDigest": False}).status_code
+        == 422
+    )
+    assert (
+        account_client.put(
+            "/api/me/notification-settings", json={"newsAlerts": "maybe"}
+        ).status_code
         == 422
     )
     assert (
@@ -180,7 +196,7 @@ def test_settings_are_per_user(app, account_client, db):
     account_client.put("/api/me/notification-settings", json={"stockAlerts": False})
     app.dependency_overrides[get_current_user] = lambda: {"uid": "someone-else"}
     res = account_client.get("/api/me/notification-settings")
-    assert res.json() == {"stockAlerts": True}
+    assert res.json() == {"stockAlerts": True, "newsAlerts": True}
 
 
 # ---------------- should_notify: the check the alert service must use ----------------
@@ -209,9 +225,15 @@ def test_should_notify_rejects_a_misspelled_alert_type(db):
 
 def test_bad_saved_values_fall_back_to_defaults(db):
     db.users[UID] = {"notificationSettings": {"stockAlerts": "no"}}
-    assert notification_settings.get_settings(UID, db) == {"stockAlerts": True}
+    assert notification_settings.get_settings(UID, db) == {"stockAlerts": True, "newsAlerts": True}
 
 
 def test_leftover_settings_for_removed_alert_types_are_ignored(db):
-    db.users[UID] = {"notificationSettings": {"stockAlerts": False, "newsAlerts": False}}
-    assert notification_settings.get_settings(UID, db) == {"stockAlerts": False}
+    db.users[UID] = {"notificationSettings": {"stockAlerts": False, "emailDigest": False}}
+    assert notification_settings.get_settings(UID, db) == {"stockAlerts": False, "newsAlerts": True}
+
+
+def test_should_notify_checks_news_alerts_separately(db):
+    notification_settings.save_settings(UID, {"newsAlerts": False}, db)
+    assert notification_settings.should_notify(UID, "newsAlerts", db) is False
+    assert notification_settings.should_notify(UID, "stockAlerts", db) is True

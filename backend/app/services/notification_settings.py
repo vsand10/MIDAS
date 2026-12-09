@@ -1,15 +1,19 @@
 # Notification settings for a user (PROF-02), saved on the user's account in Firestore.
 #
-# Layout:  users/{uid}  ->  notificationSettings: { stockAlerts: bool }
+# Layout:  users/{uid}  ->  notificationSettings: { stockAlerts: bool, newsAlerts: bool }
 #
-# For whoever builds the alert sender (ALERT-01): call should_notify(uid, "stockAlerts")
-# before sending a notification, and send nothing when it returns False.
+#   stockAlerts  price alerts (percent move or target price)
+#   newsAlerts   new news articles about a watchlist stock
+#
+# The alert sender calls should_notify(uid, "stockAlerts") / should_notify(uid, "newsAlerts")
+# before making an alert of that kind, and makes nothing when it returns False.
+# (The key stays "stockAlerts" so settings users already saved keep working.)
 
 from app.deps import get_db
 
 # Every alert type a user can switch on or off. Add a name here to add a new toggle;
 # the API, the saved data and should_notify() all pick it up from this one list.
-ALERT_TYPES = ("stockAlerts",)
+ALERT_TYPES = ("stockAlerts", "newsAlerts")
 
 # A user who never touched the settings gets every alert.
 DEFAULTS = {name: True for name in ALERT_TYPES}

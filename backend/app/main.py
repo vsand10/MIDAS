@@ -1,22 +1,25 @@
 # Main FastAPI file for starting the MIDAS backend and connecting API routes
+import logging
 import os
-from datetime import datetime
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 import httpx
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException
 from google.cloud import firestore
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.deps import get_current_user, init_firebase
 from app.routers import account, chat, market, news, trending, why
 from app.routers.sentiment_analysis import router as sentiment_router
-from app.services.alphavantage import entitlement, quote_price, to_float
+from app.services import news_alerts, trending_service
+from app.services.alphavantage import entitlement, quote_price
 from app.services.notification_settings import should_notify
 from app.stock_detail import router as stock_detail_router
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 init_firebase()
 
 # Firestore connection for watchlist data
@@ -196,67 +199,51 @@ async def search_stocks(q: str, sector: str = "All"):
 
 
 
-# Get realtime quotes for multiple stocks using Alpha Vantage
-@app.get("/api/stocks/quotes")
-async def get_stock_quotes(symbols: str):
-    # Get the Alpha Vantage API key from the .env file
-    api_key = os.getenv("ALPHA_VANTAGE_API_KEY")
+# Get quotes for multiple stocks. Uses the same quote source as the Trending list
+# (services/trending_service.py), so a stock shows the same price and change on Search,
+# Recent Searches, the Watchlist and Trending.
+MAX_QUOTE_SYMBOLS = 100
 
-    if not api_key:
+
+@app.get("/api/stocks/quotes")
+def get_stock_quotes(symbols: str):
+    if not os.getenv("ALPHA_VANTAGE_API_KEY"):
         raise HTTPException(
             status_code=500,
             detail="Alpha Vantage API key is not configured",
         )
 
-    # Remove extra spaces and empty symbols
-    symbol_list = [
-        symbol.strip().upper()
-        for symbol in symbols.split(",")
-        if symbol.strip()
-    ]
+    # Remove extra spaces, empty symbols and repeats (keeping the order)
+    symbol_list = list(
+        dict.fromkeys(
+            symbol.strip().upper() for symbol in symbols.split(",") if symbol.strip()
+        )
+    )[:MAX_QUOTE_SYMBOLS]
 
     if not symbol_list:
         return []
 
-    params = {
-        "function": "REALTIME_BULK_QUOTES",
-        "symbol": ",".join(symbol_list),
-        "apikey": api_key,
-    }
+    quotes = trending_service.get_quotes(symbol_list)
 
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            response = await client.get(
-                "https://www.alphavantage.co/query",
-                params=params,
-            )
-
-        response.raise_for_status()
-        data = response.json()
-
-        quotes = data.get("data", [])
-
-        rows = []
-        for quote in quotes:
-            price = quote_price(quote)
-            # No usable price: leave the stock out (the app hides it) instead of showing $0.00
-            if price is None:
-                continue
-            rows.append(
-                {
-                    "symbol": quote.get("symbol"),
-                    "price": price,
-                    "change": to_float(quote.get("change")) or 0.0,
-                    "changePercent": to_float(quote.get("change_percent")) or 0.0,
-                }
-            )
-        return rows
-
-    except httpx.HTTPError:
+    # Nothing at all came back: Alpha Vantage is down or rate limited. Say so, instead of
+    # returning an empty list that the app would show as "no results".
+    if not quotes:
         raise HTTPException(
             status_code=502,
             detail="Could not get stock quotes from Alpha Vantage",
-        )    
+        )
+
+    # A stock with no usable quote is left out (the app hides it) instead of showing $0.00
+    return [
+        {
+            "symbol": symbol,
+            "price": quote["price"],
+            "change": quote["change"],
+            "changePercent": quote["changePercent"],
+        }
+        for symbol, quote in quotes.items()
+    ]
+
 
 # ---------------- Watchlist ----------------
 # Watchlist
@@ -272,14 +259,29 @@ def get_watchlist(user: dict = Depends(get_current_user)):
 
     docs = watchlist_ref.stream()
 
-    return [
-    {
-        "symbol": doc.id,
-        "name": doc.to_dict().get("name", doc.id),
-        "sector": doc.to_dict().get("sector", ""),
+    return [watchlist_item(doc.id, doc.to_dict() or {}) for doc in docs]
+
+
+def watchlist_item(symbol: str, stock: dict) -> dict:
+    """One watchlist stock as the app sees it, including its alert settings."""
+    threshold = stock.get("thresholdPercent")
+    target = stock.get("targetPrice")
+    return {
+        "symbol": symbol,
+        "name": stock.get("name", symbol),
+        "sector": stock.get("sector", ""),
+        # The percent move that makes a price alert (the default unless the user changed it)
+        "thresholdPercent": threshold if _is_number(threshold) and threshold > 0 else ALERT_THRESHOLD_PERCENT,
+        "thresholdIsCustom": _is_number(threshold) and threshold > 0,
+        # A one-time target price: null when none is set
+        "targetPrice": target if _is_number(target) and target > 0 else None,
+        "targetDirection": stock.get("targetDirection") if _is_number(target) else None,
+        "targetTriggered": bool(stock.get("targetTriggered")) if _is_number(target) else False,
     }
-    for doc in docs
-]
+
+
+def _is_number(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 class WatchlistRequest(BaseModel):
     symbol: str
@@ -391,6 +393,9 @@ def add_to_watchlist(
         ).date().isoformat(),
         "upAlertSentToday": False,
         "downAlertSentToday": False,
+        # News alerts only cover articles published after the stock was added
+        "newsSeenAt": datetime.now(UTC).isoformat(),
+        "newsCheckedAt": datetime.now(UTC).isoformat(),
     }
 )
 
@@ -402,7 +407,107 @@ def add_to_watchlist(
     }
 
 
-    
+
+class WatchlistAlertSettings(BaseModel):
+    """Alert settings for one watchlist stock. Send only what changes.
+
+    thresholdPercent: percent move that makes a price alert. null puts back the default.
+    targetPrice: one-time target price. A number sets (or re-arms) it, null removes it.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    thresholdPercent: float | None = Field(default=None, ge=0.1, le=50)
+    targetPrice: float | None = Field(default=None, gt=0, le=1_000_000)
+
+
+def _current_price(symbol: str, api_key: str | None, fallback) -> float | None:
+    """The stock's price right now, or the saved reference price if it cannot be fetched."""
+    try:
+        response = httpx.get(
+            "https://www.alphavantage.co/query",
+            params={
+                "function": "REALTIME_BULK_QUOTES",
+                "symbol": symbol,
+                "apikey": api_key,
+            },
+            timeout=10.0,
+        )
+        response.raise_for_status()
+        quotes = response.json().get("data", [])
+        if quotes:
+            price = quote_price(quotes[0])
+            if price is not None:
+                return price
+    except (httpx.HTTPError, ValueError):
+        pass
+    return fallback if _is_number(fallback) and fallback > 0 else None
+
+
+# Change a watchlist stock's alert settings (percent threshold and/or target price)
+@app.patch("/api/watchlist/{symbol}/alerts")
+def update_watchlist_alerts(
+    symbol: str,
+    settings: WatchlistAlertSettings,
+    user: dict = Depends(get_current_user),
+):
+    symbol = symbol.strip().upper()
+    stock_ref = (
+        db.collection("users").document(user["uid"]).collection("watchlist").document(symbol)
+    )
+    snapshot = stock_ref.get()
+
+    if not snapshot.exists:
+        raise HTTPException(status_code=404, detail="That stock is not on your watchlist")
+
+    stock = snapshot.to_dict() or {}
+    sent = settings.model_fields_set
+    changes = {}
+
+    if "thresholdPercent" in sent:
+        if settings.thresholdPercent is None:
+            changes["thresholdPercent"] = firestore.DELETE_FIELD
+        else:
+            changes["thresholdPercent"] = settings.thresholdPercent
+        # A new threshold starts fresh: today's alerts may fire again under it
+        changes["upAlertSentToday"] = False
+        changes["downAlertSentToday"] = False
+
+    if "targetPrice" in sent:
+        if settings.targetPrice is None:
+            changes["targetPrice"] = firestore.DELETE_FIELD
+            changes["targetDirection"] = firestore.DELETE_FIELD
+            changes["targetTriggered"] = firestore.DELETE_FIELD
+        else:
+            current = _current_price(
+                symbol, os.getenv("ALPHA_VANTAGE_API_KEY"), stock.get("alertBasePrice")
+            )
+            if current is None:
+                raise HTTPException(
+                    status_code=503, detail="Could not check the current price. Try again."
+                )
+            if settings.targetPrice == current:
+                raise HTTPException(
+                    status_code=400, detail="The stock is already at that price"
+                )
+            changes["targetPrice"] = settings.targetPrice
+            # Which way the price has to move to reach the target
+            changes["targetDirection"] = "above" if settings.targetPrice > current else "below"
+            changes["targetTriggered"] = False  # setting a target always (re)arms it
+
+    if changes:
+        stock_ref.update(changes)
+        stock = {
+            **stock,
+            **{k: v for k, v in changes.items() if v is not firestore.DELETE_FIELD},
+        }
+        for key, value in changes.items():
+            if value is firestore.DELETE_FIELD:
+                stock.pop(key, None)
+
+    return watchlist_item(symbol, stock)
+
+
 # Remove a stock from the current user's watchlist
 @app.delete("/api/watchlist/{symbol}")
 def remove_from_watchlist(
@@ -437,9 +542,15 @@ def remove_from_watchlist(
 # ---------------- Stock Alerts ----------------
 
 # How far a stock must move (in percent) from its reference price before an alert is made.
-# One value for every user for now. A later story will let each user set their own, so
-# anything that needs the threshold should read it from here, not repeat the number.
+# This is the default. A user can set their own per watchlist stock (thresholdPercent on
+# the stock), so anything that needs a stock's threshold should use stock_threshold().
 ALERT_THRESHOLD_PERCENT = 1.0
+
+
+def stock_threshold(stock: dict) -> float:
+    """The percent move that makes a price alert for this watchlist stock."""
+    value = stock.get("thresholdPercent")
+    return value if _is_number(value) and value > 0 else ALERT_THRESHOLD_PERCENT
 
 
 def get_daily_open(symbol: str, api_key: str) -> tuple[str, float] | None:
@@ -479,6 +590,41 @@ def get_daily_open(symbol: str, api_key: str) -> tuple[str, float] | None:
     return latest_date, opening_price
 
 
+def check_target_price(user_ref, doc, stock: dict, current_price: float) -> bool:
+    """Make the one-time target price alert when the price has reached the target.
+    The target is then marked triggered and stays quiet until the user sets it again."""
+    target = stock.get("targetPrice")
+    if not _is_number(target) or target <= 0 or stock.get("targetTriggered"):
+        return False
+
+    direction = stock.get("targetDirection")
+    reached = (direction == "above" and current_price >= target) or (
+        direction == "below" and current_price <= target
+    )
+    if not reached:
+        return False
+
+    symbol = doc.id
+    verb = "rose to" if direction == "above" else "fell to"
+    now = datetime.now(UTC)
+    # The time in the id lets a re-armed target make a fresh alert with the same price
+    alert_id = f"target_{symbol}_{now.strftime('%Y%m%dT%H%M%S%f')}"
+
+    user_ref.collection("alerts").document(alert_id).set(
+        {
+            "symbol": symbol,
+            "type": "target",
+            "message": f"{symbol} {verb} your ${target:.2f} target (now ${current_price:.2f})",
+            "direction": "up" if direction == "above" else "down",
+            "time": firestore.SERVER_TIMESTAMP,
+            "referencePrice": target,
+            "currentPrice": current_price,
+        }
+    )
+    doc.reference.update({"targetTriggered": True, "targetTriggeredAt": now.isoformat()})
+    return True
+
+
 @app.get("/api/alerts")
 def get_alerts(
     limit: int = 10,
@@ -488,9 +634,11 @@ def get_alerts(
 
     user_ref = db.collection("users").document(uid)
 
-    # Respect Profile > Notification Settings: with stock alerts turned off, nothing is
-    # checked and no new alert is made. (Alerts already saved are still listed below.)
+    # Respect Profile > Notification Settings: price alerts and news alerts each have their
+    # own switch. With one turned off, nothing of that kind is checked and no new alert is
+    # made. (Alerts already saved are still listed below.)
     stock_alerts_on = should_notify(uid, "stockAlerts", db)
+    news_alerts_on = should_notify(uid, "newsAlerts", db)
 
     watchlist_ref = user_ref.collection("watchlist")
     watchlist_docs = list(watchlist_ref.stream())
@@ -552,6 +700,12 @@ def get_alerts(
 
             if current_price is None:
                 continue
+
+            # One-time target price. Checked first because it needs only the current price,
+            # not the daily reference price below.
+            check_target_price(user_ref, doc, stock, current_price)
+
+            threshold = stock_threshold(stock)
 
             base_price = stock.get("alertBasePrice")
             base_date = stock.get("alertBaseDate")
@@ -616,7 +770,7 @@ def get_alerts(
 
             # Send at most one UP alert for this stock today.
             if (
-                percent_change >= ALERT_THRESHOLD_PERCENT
+                percent_change >= threshold
                 and not up_alert_sent
             ):
                 message = (
@@ -631,6 +785,7 @@ def get_alerts(
                         "symbol": symbol,
                         "message": message,
                         "direction": "up",
+                        "type": "price",
                         "time": firestore.SERVER_TIMESTAMP,
                         "referencePrice": base_price,
                         "currentPrice": current_price,
@@ -646,7 +801,7 @@ def get_alerts(
 
             # Send at most one DOWN alert for this stock today.
             elif (
-                percent_change <= -ALERT_THRESHOLD_PERCENT
+                percent_change <= -threshold
                 and not down_alert_sent
             ):
 
@@ -662,6 +817,7 @@ def get_alerts(
                         "symbol": symbol,
                         "message": message,
                         "direction": "down",
+                        "type": "price",
                         "time": firestore.SERVER_TIMESTAMP,
                         "referencePrice": base_price,
                         "currentPrice": current_price,
@@ -674,6 +830,14 @@ def get_alerts(
                         "downAlertSentToday": True,
                     }
                 )
+
+    # News alerts: new articles about a watchlist stock. A news problem must never
+    # stop the price alerts or the alert list from loading.
+    if watchlist_docs and news_alerts_on:
+        try:
+            news_alerts.check_news_alerts(user_ref, watchlist_docs)
+        except Exception:
+            logger.exception("Could not check news alerts")
 
     # Return recent saved alerts.
     alerts_ref = (
@@ -699,6 +863,9 @@ def get_alerts(
                 "symbol": alert.get("symbol"),
                 "message": alert.get("message"),
                 "direction": alert.get("direction"),
+                # "price" (percent move), "target" (target price) or "news"
+                "type": alert.get("type") or "price",
+                "url": alert.get("url"),
                 "time": (
                     alert_time.isoformat()
                     if alert_time
