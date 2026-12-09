@@ -26,20 +26,23 @@ class NoKeyCredential(credentials.Base):
 def init_firebase() -> None:
     """Start the Firebase Admin SDK once.
 
-    With a key file: full admin access. Without one: token checking only,
-    which needs just the project id. On Cloud Run the service identity is used.
+    - Key file (GOOGLE_APPLICATION_CREDENTIALS): full admin access.
+    - Local development with the Firestore emulator: no key needed, token checking only.
+    - Anywhere else (Cloud Run): the service's own Google identity.
     """
     try:
         firebase_admin.get_app()
     except ValueError:
         key = os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
         if key:
-            firebase_admin.initialize_app(credentials.Certificate(key))
+            cred = credentials.Certificate(key)
+        elif os.getenv("FIRESTORE_EMULATOR_HOST"):
+            cred = NoKeyCredential()
         else:
-            firebase_admin.initialize_app(
-                NoKeyCredential(),
-                options={"projectId": os.environ["FIREBASE_PROJECT_ID"]}
-            )
+            cred = credentials.ApplicationDefault()
+        firebase_admin.initialize_app(
+            cred, options={"projectId": os.environ["FIREBASE_PROJECT_ID"]}
+        )
 
 
 def get_current_user(
