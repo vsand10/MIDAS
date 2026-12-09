@@ -16,7 +16,7 @@ else:
 def query_reddit(query: str):
     run = client.actor('automation-lab/reddit-scraper').call(run_input={
         'searchQueries': [query],
-        'maxPostsPerSource': 10,
+        'maxPostsPerSource': 5,
         'sort': 'hot',
         'timeFilter': "week",
         'includeComments': False,
