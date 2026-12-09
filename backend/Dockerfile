@@ -19,4 +19,4 @@ ENV PYTHONPATH=/opt/yars/src
 # Copy backend files into the container
 COPY . .
 # Start FastAPI server on port 8000
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
