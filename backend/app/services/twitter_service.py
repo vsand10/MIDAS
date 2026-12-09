@@ -10,10 +10,10 @@ if key is not None:
 else:
     raise ValueError("X_API_KEY environment variable not set")
 
-def get_tweets(query: str):
+def get_tweets(querystr: str):
     tweets = []
     for page in client.posts.search_recent(
-        query=f"({query}) lang:en min_likes:1000 min_reposts:200 min_replies:100 is:verified -is:nullcast"
+        query=f"({querystr}) lang:en min_likes:1000 min_reposts:200 min_replies:100 is:verified -is:nullcast"
     ):
         if page.data is None:
             continue

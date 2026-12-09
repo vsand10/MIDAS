@@ -665,3 +665,7 @@ function round(n) {
 export async function getTwitterSentiment(query) {
   return getJson(`/sentiment/twitter/${encodeURIComponent(query)}`);
 }
+
+export async function getRedditSentiment(query) {
+  return getJson(`/sentiment/reddit/${encodeURIComponent(query)}`);
+}
