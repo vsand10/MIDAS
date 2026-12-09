@@ -7,7 +7,7 @@ import { ChangeBadge } from "../../components/StockRow/StockRow";
 import { useAsync } from "../../hooks/useAsync";
 import { getAlerts, getWatchlist, removeFromWatchlist } from "../../services/stockservice";
 import { formatAlertTime } from "../../utils/format";
-import "./WatchlistPage.css";
+import "./WatchListPage.css";
 
 export default function WatchlistPage() {
   const navigate = useNavigate();
