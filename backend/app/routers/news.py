@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from app.deps import get_current_user
-from app.services import news_service
+from app.services import news_search, news_service
 from app.services.alphavantage import DataUnavailableError
 
 # Every route in this file requires a logged-in user
@@ -31,4 +31,24 @@ def stock_news(symbol: str, limit: Annotated[int, Query(ge=1, le=50)] = 10):
     except DataUnavailableError as err:
         raise HTTPException(
             status_code=502, detail="News is unavailable right now"
+        ) from err
+
+
+@router.get("/{symbol}/news/search")
+def search_stock_news(
+    symbol: str,
+    q: Annotated[str, Query(min_length=2, max_length=news_search.MAX_QUERY_CHARS)],
+    limit: Annotated[int, Query(ge=1, le=50)] = 20,
+):
+    """Articles matching a search phrase: Alpha Vantage feed matches plus a Google search."""
+    clean = symbol.strip().upper()
+    if not SYMBOL_PATTERN.fullmatch(clean):
+        raise HTTPException(status_code=400, detail="Invalid stock symbol")
+    if len(q.strip()) < 2:
+        raise HTTPException(status_code=400, detail="Search phrase is too short")
+    try:
+        return news_search.search_news(clean, q, limit)
+    except DataUnavailableError as err:
+        raise HTTPException(
+            status_code=502, detail="News search is unavailable right now"
         ) from err

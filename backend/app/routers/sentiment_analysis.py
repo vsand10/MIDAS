@@ -47,3 +47,13 @@ def twitter_analysis(query: str):
         return {"sentiments": None, "message": "No tweets found"}
 
     return {"sentiments": analyze_sentiments(tweets)}
+
+@router.get("/reddit/{query}")
+def reddit_analysis(query: str):
+    from app.services import reddit_service
+
+    posts = reddit_service.query_reddit(query)
+    if not posts:
+        return {"sentiments": None, "message": "No Reddit posts found"}
+
+    return {"sentiments": analyze_sentiments(posts)}

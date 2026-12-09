@@ -37,6 +37,38 @@ export default function HomePage() {
 
   const index = overview.data?.find((i) => i.symbol === selected);
 
+  // Link to the general MIDAS chat. Shown whether or not the market data loaded.
+  const chatCard = (
+    <Link to="/chat" className="home__chat-link">
+      <span className="home__chat-icon" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="26" height="26">
+          <path
+            d="M5 5.5h14a1.5 1.5 0 0 1 1.5 1.5v8a1.5 1.5 0 0 1-1.5 1.5h-6.2L8.5 20v-3.5H5A1.5 1.5 0 0 1 3.5 15V7A1.5 1.5 0 0 1 5 5.5z"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.7"
+            strokeLinejoin="round"
+          />
+          <path d="M8 9.5h8M8 12.5h5" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
+        </svg>
+      </span>
+      <span className="home__chat-text">
+        <span className="home__chat-title">Chat with AI</span>
+        <span className="home__chat-subtitle">Ask about stocks, markets or your watchlist</span>
+      </span>
+      <svg className="home__chat-chevron" viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">
+        <path
+          d="M9 5l7 7-7 7"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+      </svg>
+    </Link>
+  );
+
   return (
     <main className="page home">
       <header className="home__header">
@@ -44,15 +76,18 @@ export default function HomePage() {
       </header>
 
       {marketFailed ? (
-        <section className="card home__market" aria-label="Market overview">
-          <div className="error-state" role="alert">
-            Market data is unavailable right now
-            <br />
-            <button type="button" onClick={retryMarket}>
-              Retry
-            </button>
-          </div>
-        </section>
+        <>
+          <section className="card home__market" aria-label="Market overview">
+            <div className="error-state" role="alert">
+              Market data is unavailable right now
+              <br />
+              <button type="button" onClick={retryMarket}>
+                Retry
+              </button>
+            </div>
+          </section>
+          {chatCard}
+        </>
       ) : (
         <>
           {/* ---------- Market overview: three indices + chart ---------- */}
@@ -88,6 +123,9 @@ export default function HomePage() {
               Live index levels are estimated from the SPY, ONEQ and DIA funds that track them.
             </p>
           </section>
+
+          {/* ---------- Chat with AI ---------- */}
+          {chatCard}
 
           {/* ---------- Top movers ---------- */}
           <section className="section">

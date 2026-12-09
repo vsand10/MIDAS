@@ -16,6 +16,7 @@ import {
   isInWatchlist,
   removeFromWatchlist,
   getTwitterSentiment,
+  getRedditSentiment,
   getWhyItMoved,
 } from "../../services/stockservice";
 import { formatCompact, formatMoneyCompact, formatPrice } from "../../utils/format";
@@ -416,38 +417,54 @@ function BackButton({ onClick }) {
 const slug = (s) => s.toLowerCase().replace(/\s+/g, "-");
 
 function SentimentPanel({ stock }) {
-  const result = useAsync(() => getTwitterSentiment(`${stock.symbol} OR ${stock.name}`), [stock.symbol, stock.name]);
-  const scores = result.data?.sentiments;
-
-  if (result.loading) return <p>Loading sentiment…</p>;
-
-  if (result.error) {
-    return (
-      <div className="card error-state" role="alert">
-        Couldn't load sentiment.
-        <button type="button" onClick={result.reload}>Try again</button>
-      </div>
-    );
-  }
-
-  if (!Array.isArray(scores) || scores.length !== 3) {
-    return (
-      <p className="card empty-state">
-        {result.data?.message || "No sentiment scores available."}
-      </p>
-    );
-  }
-
-  const labels = ["Negative", "Neutral", "Positive"];
+  const twitterResult = useAsync(() => getTwitterSentiment(`${stock.symbol} OR (${stock.name})`), [stock.symbol, stock.name]);
+  const redditResult = useAsync(() => getRedditSentiment(`${stock.symbol}, ${stock.name}`), [stock.symbol, stock.name]);
 
   return (
-    <section className="card" aria-label="Twitter sentiment scores">
-      <h2 className="header_name">Twitter sentiment for {stock.symbol}</h2>
-      {scores.map((score, index) => (
-        <p className="header_para" key={labels[index]}>
-          {labels[index]}: {(score * 100).toFixed(1)}%
-        </p>
-      ))}
+    <section className="section stock__section">
+      <SentimentScores
+        title={`Twitter sentiment for ${stock.symbol}`}
+        result={twitterResult}
+      />
+      <SentimentScores
+        title={`Reddit sentiment for ${stock.symbol}`}
+        result={redditResult}
+      />
+    </section>
+  );
+}
+
+function SentimentScores({ title, result }) {
+  const { data, loading, error, reload } = result;
+  const scores = data?.sentiments;
+  const labels = ["Negative", "Neutral", "Positive"];
+
+  let content;
+  if (loading) {
+    content = <p className="header_para">Loading sentiment…</p>;
+  } else if (error) {
+    content = (
+      <div className="error-state" role="alert">
+        Couldn't load sentiment.
+        <button type="button" onClick={reload}>
+          Try again
+        </button>
+      </div>
+    );
+  } else if (!Array.isArray(scores) || scores.length !== 3) {
+    content = <p className="header_para">{data?.message || "No sentiment scores available."}</p>;
+  } else {
+    content = scores.map((score, index) => (
+      <p className="header_para" key={labels[index]}>
+        {labels[index]}: {(score * 100).toFixed(1)}%
+      </p>
+    ));
+  }
+
+  return (
+    <section className="card" aria-label={title}>
+      <h2 className="header_name">{title}</h2>
+      {content}
     </section>
   );
 }

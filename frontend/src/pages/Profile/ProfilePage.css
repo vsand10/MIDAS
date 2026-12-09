@@ -1,0 +1,131 @@
+/* Profile screen: account card, notification switches, log out */
+
+.profile__account {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+}
+
+.profile__avatar {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--midas-blue-tint);
+  color: var(--midas-blue-dark);
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.profile__details {
+  min-width: 0;
+  flex: 1;
+}
+
+.profile__name {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+
+.profile__email {
+  margin: 2px 0 0;
+  color: var(--midas-muted);
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Notification settings ---------- */
+.profile__setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 16px;
+}
+
+.profile__setting + .profile__setting {
+  border-top: 1px solid var(--midas-border);
+}
+
+.profile__setting-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.profile__setting-label {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.profile__setting-desc {
+  color: var(--midas-muted);
+  font-size: 13px;
+}
+
+.switch {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: #cfcbc0;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.switch.is-on {
+  background: var(--midas-blue);
+}
+
+.switch__thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25);
+  transition: transform 0.15s;
+}
+
+.switch.is-on .switch__thumb {
+  transform: translateX(20px);
+}
+
+.switch:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.switch:focus-visible {
+  outline: 2px solid var(--midas-gold);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .switch,
+  .switch__thumb {
+    transition: none;
+  }
+}
+
+.profile__error {
+  margin: 10px 2px 0;
+  color: var(--midas-error);
+  font-size: 14px;
+}
+
+.profile__logout {
+  width: 100%;
+  margin-top: 24px;
+}

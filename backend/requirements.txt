@@ -16,6 +16,7 @@ tzdata
 
 requests
 Pygments
+apify-client
 
 transformers
 xdk

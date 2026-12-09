@@ -6,24 +6,29 @@ import {
   addRecentSearch,
   clearRecentSearches,
   getRecentSearches,
-  getTrendingThemes,
+  getTrending,
   searchStocks,
 } from "../../services/stockservice";
-
 import "./SearchPage.css";
 
 export default function SearchPage() {
   const [query, setQuery] = useState("");
   const [sector, setSector] = useState("All");
   const debouncedQuery = useDebounced(query.trim(), 250);
-  const isBrowsing = !debouncedQuery && sector === "All";
+  const isBrowsing = !debouncedQuery; // nothing typed: show trending for the chosen chip
 
   const results = useAsync(
     () => (isBrowsing ? Promise.resolve([]) : searchStocks(debouncedQuery, sector)),
     [debouncedQuery, sector]
   );
-  const recent = useAsync(() => getRecentSearches(10), []);
-  const trending = useAsync(() => getTrendingThemes(), []);
+  const recent = useAsync(() => getRecentSearches(5), []);
+  const trending = useAsync(() => getTrending(sector, 5), [sector]);
+
+  // While a new chip loads, don't keep showing the previous chip's stocks
+  const trendingState = {
+    ...trending,
+    data: trending.data?.sector === sector ? trending.data.stocks : null,
+  };
 
   const onSelect = (symbol) => addRecentSearch(symbol);
 
@@ -83,8 +88,8 @@ export default function SearchPage() {
 
       {isBrowsing ? (
         <>
-          {/* ---------- Recent searches ---------- */}
-          {recent.data?.length > 0 && (
+          {/* ---------- Recent searches (only on "All") ---------- */}
+          {sector === "All" && recent.data?.length > 0 && (
             <section className="section">
               <div className="section__header">
                 <h2 className="section__title">Recent Searches</h2>
@@ -96,33 +101,30 @@ export default function SearchPage() {
             </section>
           )}
 
-          {/* ---------- Trending ---------- */}
-          <section className="section">
-            <div className="section__header">
-              <h2 className="section__title">Trending Now</h2>
+          {/* ---------- Trending (real prices, ranked by today's move) ---------- */}
+          <section className="section" aria-live="polite">
+            <div className="section__header search__trending-header">
+              <h2 className="section__title">
+                {sector === "All" ? "Trending Now" : `Trending in ${sector}`}
+              </h2>
             </div>
-            {trending.loading && !trending.data ? (
-              <StockList state={trending} />
-            ) : trending.error ? (
-              <StockList state={trending} />
-            ) : (
-              trending.data.map((t) => (
-                <div className="search__theme" key={t.theme}>
-                  <h3 className="search__theme-name">{t.theme}</h3>
-                  <p className="search__theme-desc">{t.description}</p>
-                  <StockList state={{ data: t.stocks }} onSelect={onSelect} />
-                </div>
-              ))
-            )}
+            <p className="search__subtitle">
+              Biggest moves today among popular {sector === "All" ? "" : `${sector} `}stocks
+              {trending.data?.sector === sector && ` · ${describeFreshness(trending.data)}`}
+            </p>
+            <StockList
+              state={trendingState}
+              onSelect={onSelect}
+              skeletonCount={6}
+              emptyText="No trending stocks right now."
+            />
           </section>
         </>
       ) : (
         /* ---------- Results ---------- */
         <section className="section" aria-live="polite">
           <div className="section__header">
-            <h2 className="section__title">
-              {debouncedQuery ? `Results for “${debouncedQuery}”` : `${sector} stocks`}
-            </h2>
+            <h2 className="section__title">Results for “{debouncedQuery}”</h2>
           </div>
           <StockList
             state={results}
@@ -136,6 +138,19 @@ export default function SearchPage() {
   );
 }
 
+/** "Live prices", "Delayed 15 min", or "As of Nov 28 close" */
+function describeFreshness({ freshness, asOf }) {
+  if (freshness === "realtime") return "Live prices";
+  if (freshness === "delayed") return "Delayed 15 min";
+  if (!asOf) return "As of the last close";
+  const day = new Date(`${asOf}T12:00:00`).toLocaleDateString("en-US", {
+    month: "short",
+    day: "numeric",
+  });
+  return `As of ${day} close`;
+}
+
+/** Waits until the user stops typing before searching */
 function useDebounced(value, delay) {
   const [debounced, setDebounced] = useState(value);
   useEffect(() => {

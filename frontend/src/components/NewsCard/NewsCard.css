@@ -98,6 +98,15 @@ a.news-card:focus-visible {
   color: var(--midas-down, #d14343);
 }
 
+.news-card__web {
+  padding: 1px 8px;
+  border: 1px solid #d6d3c9;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--midas-muted, #6b6b6b);
+}
+
 .news-card__image {
   flex-shrink: 0;
   width: 72px;
