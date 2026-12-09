@@ -11,6 +11,7 @@ from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import APIRouter
+from google.cloud.firestore import DELETE_FIELD
 
 UID = "test-user"
 TODAY = datetime.now(ZoneInfo("America/New_York")).date().isoformat()
@@ -45,7 +46,11 @@ class FakeDocRef:
             self.store[self.id] = data
 
     def update(self, data):
-        self.store[self.id].update(data)
+        for key, value in data.items():
+            if value is DELETE_FIELD:  # Firestore's "remove this field"
+                self.store[self.id].pop(key, None)
+            else:
+                self.store[self.id][key] = value
 
     def delete(self):
         self.store.pop(self.id, None)

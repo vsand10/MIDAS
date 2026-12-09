@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { auth } from "./firebase";
 import { getNotificationSettings } from "../services/accountservice";
 import { getAlerts } from "../services/stockservice";
+import { alertCardInfo, alertSettingKey } from "../utils/alerts";
 import {
   requestNotificationPermission,
   showStockNotification,
@@ -85,22 +86,24 @@ export function AuthProvider({ children }) {
 
     seenUpTo.current = loadSeenUpTo(user.uid);
 
-    // Shows a notification for each alert, unless the user turned stock alerts off in
-    // Profile > Notification Settings. The server already stops making alerts when they
-    // are off; this also covers an alert made a moment before the switch was flipped.
+    // Shows a notification for each alert, unless the user turned that kind of alert off
+    // in Profile > Notification Settings (price alerts and news alerts have separate
+    // switches). The server already stops making alerts when they are off; this also
+    // covers an alert made a moment before the switch was flipped.
     const notifyAbout = async (newAlerts) => {
       if (newAlerts.length === 0) return;
 
+      let settings;
       try {
-        const settings = await getNotificationSettings();
-        if (!settings.stockAlerts) return;
+        settings = await getNotificationSettings();
       } catch {
         return; // cannot confirm the user wants alerts, so stay quiet
       }
 
       for (const alert of newAlerts) {
+        if (!settings[alertSettingKey(alert)]) continue;
         showStockNotification(alert.symbol, alert.message, () =>
-          navigateRef.current(`/stock/${encodeURIComponent(alert.symbol)}`),
+          navigateRef.current(alertCardInfo(alert).to),
         );
       }
     };

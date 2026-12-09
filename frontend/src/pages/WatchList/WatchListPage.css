@@ -78,6 +78,39 @@
   cursor: pointer;
 }
 
+.watchlist__alerts-btn {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 12px;
+  border: 1.5px solid var(--midas-blue);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--midas-blue);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.watchlist__alerts-btn:focus-visible {
+  outline: 2px solid var(--midas-gold);
+  outline-offset: 2px;
+}
+
+.watchlist__edit-row {
+  gap: 8px;
+}
+
+.watchlist__edit-row .stock-row__left {
+  flex: 1;
+  min-width: 0;
+}
+
+.watchlist__alert-summary {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--midas-blue-dark);
+}
+
 .watchlist__error {
   margin: 8px 0 0;
   text-align: center;
@@ -132,6 +165,11 @@
 .alert-card--down {
   --alert-color: var(--midas-down);
   --alert-tint: var(--midas-down-tint);
+}
+
+.alert-card--news {
+  --alert-color: var(--midas-blue);
+  --alert-tint: var(--midas-blue-tint);
 }
 
 .alert-card:active {

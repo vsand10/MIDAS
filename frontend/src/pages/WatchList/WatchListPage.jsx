@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../auth/AuthContext";
+import AlertSettingsModal from "../../components/AlertSettingsModal/AlertSettingsModal";
 import ConfirmModal from "../../components/Modal/ConfirmModal";
 import StockList from "../../components/Stocklist";
 import { ChangeBadge } from "../../components/StockRow/StockRow";
 import { useAsync } from "../../hooks/useAsync";
 import { getAlerts, getWatchlist, removeFromWatchlist } from "../../services/stockservice";
+import { alertCardInfo, describeAlertSettings } from "../../utils/alerts";
 import { formatAlertTime } from "../../utils/format";
 import "./WatchListPage.css";
 
@@ -57,7 +59,7 @@ export default function WatchlistPage() {
 
       {/* ---------- Saved stocks ---------- */}
       {editing && hasStocks ? (
-        <EditableList stocks={watchlist.data} onRemoved={watchlist.reload} />
+        <EditableList stocks={watchlist.data} onRemoved={watchlist.reload} onChanged={watchlist.reload} />
       ) : watchlist.data && !hasStocks ? (
         <div className="card watchlist__empty">
           <p className="watchlist__empty-title">Your watchlist is empty</p>
@@ -81,9 +83,10 @@ export default function WatchlistPage() {
   );
 }
 
-/** Watchlist in edit mode: each row gets a remove button */
-function EditableList({ stocks, onRemoved }) {
+/** Watchlist in edit mode: each row gets an alert settings button and a remove button */
+function EditableList({ stocks, onRemoved, onChanged }) {
   const [pending, setPending] = useState(null); // stock waiting for confirmation
+  const [editingAlerts, setEditingAlerts] = useState(null); // stock whose alert settings are open
   const [removed, setRemoved] = useState([]); // hide removed rows right away
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -111,7 +114,18 @@ function EditableList({ stocks, onRemoved }) {
             <div className="stock-row__left">
               <span className="stock-row__symbol">{s.symbol}</span>
               <span className="stock-row__name">{s.name}</span>
+              <span className="watchlist__alert-summary">
+                {describeAlertSettings(s).join(" · ")}
+              </span>
             </div>
+            <button
+              type="button"
+              className="watchlist__alerts-btn"
+              onClick={() => setEditingAlerts(s)}
+              aria-label={`Edit price alerts for ${s.symbol}`}
+            >
+              Alerts
+            </button>
             <button
               type="button"
               className="watchlist__remove"
@@ -127,6 +141,17 @@ function EditableList({ stocks, onRemoved }) {
         <p className="watchlist__error" role="alert">
           {error}
         </p>
+      )}
+
+      {editingAlerts && (
+        <AlertSettingsModal
+          stock={editingAlerts}
+          onClose={() => setEditingAlerts(null)}
+          onSaved={() => {
+            setEditingAlerts(null);
+            onChanged();
+          }}
+        />
       )}
 
       <ConfirmModal
@@ -176,29 +201,33 @@ function AlertList({ state }) {
   if (!data?.length) {
     return (
       <p className="card empty-state">
-        No alerts yet. You&apos;ll see big price moves on your watchlist here.
+        No alerts yet. Price moves and news about your watchlist stocks will show up here.
       </p>
     );
   }
 
   return (
     <ul className="watchlist__alerts">
-      {data.map((a) => (
-        <li key={a.id}>
-          <Link to={`/stock/${a.symbol}`} className={`alert-card alert-card--${a.direction}`}>
-            <span className="alert-card__icon" aria-hidden="true">
-              {a.direction === "up" ? "▲" : "▼"}
-            </span>
-            <span className="alert-card__body">
-              <span className="alert-card__message">{a.message}</span>
-              <span className="alert-card__meta">
-                {formatAlertTime(a.time)}
-                {a.reason && ` · ${a.reason}`}
+      {data.map((a) => {
+        const info = alertCardInfo(a);
+        return (
+          <li key={a.id}>
+            <Link to={info.to} className={`alert-card alert-card--${info.tone}`}>
+              <span className="alert-card__icon" aria-hidden="true">
+                {info.icon}
               </span>
-            </span>
-          </Link>
-        </li>
-      ))}
+              <span className="alert-card__body">
+                <span className="alert-card__message">{a.message}</span>
+                <span className="alert-card__meta">
+                  {info.label && `${info.label} · `}
+                  {formatAlertTime(a.time)}
+                  {a.reason && ` · ${a.reason}`}
+                </span>
+              </span>
+            </Link>
+          </li>
+        );
+      })}
     </ul>
   );
 }

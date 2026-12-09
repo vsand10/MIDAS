@@ -1,0 +1,62 @@
+.alert-settings {
+  max-width: 340px;
+  text-align: left;
+}
+
+.alert-settings__title {
+  margin: 0 0 16px;
+  text-align: center;
+}
+
+.alert-settings__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+
+.alert-settings__label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.alert-settings__input-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 44px;
+  padding: 0 12px;
+  border: 1.5px solid var(--midas-border);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.alert-settings__input-wrap:focus-within {
+  border-color: var(--midas-blue);
+}
+
+.alert-settings__input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  font-size: 16px; /* 16px stops phones zooming in on focus */
+  outline: none;
+}
+
+.alert-settings__unit {
+  color: var(--midas-muted);
+  font-size: 15px;
+}
+
+.alert-settings__hint {
+  color: var(--midas-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.alert-settings__error {
+  margin: 0 0 14px;
+  color: var(--midas-error);
+  font-size: 13.5px;
+}

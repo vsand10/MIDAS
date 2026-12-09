@@ -51,6 +51,7 @@ class NotificationSettingsUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     stockAlerts: bool | None = None
+    newsAlerts: bool | None = None
 
 
 @router.get("/notification-settings")
