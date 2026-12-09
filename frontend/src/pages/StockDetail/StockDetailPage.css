@@ -378,3 +378,112 @@
 .stock__ai-chip--down {
   color: #b3341f;
 }
+
+/* ---------- Insiders tab ---------- */
+.insiders__summary {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+}
+
+.insiders__signal {
+  align-self: flex-start;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #eceae3;
+  color: var(--midas-muted);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.insiders__signal--buying {
+  background: #e3f3e8;
+  color: var(--midas-up);
+}
+
+.insiders__signal--selling {
+  background: #fbe6e3;
+  color: var(--midas-down);
+}
+
+.insiders__headline {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.insiders__totals {
+  margin: 0;
+  font-size: 13px;
+  color: var(--midas-muted);
+}
+
+.insiders__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.insiders__row {
+  display: grid;
+  grid-template-columns: 64px 1fr auto auto;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+}
+
+.insiders__type {
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.insiders__type--buy {
+  color: var(--midas-up);
+}
+
+.insiders__type--sell {
+  color: var(--midas-down);
+}
+
+.insiders__who,
+.insiders__amount {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.insiders__amount {
+  align-items: flex-end;
+  font-size: 13.5px;
+}
+
+.insiders__name {
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.insiders__role,
+.insiders__sub,
+.insiders__date {
+  font-size: 12px;
+  color: var(--midas-muted);
+}
+
+.insiders__date {
+  min-width: 44px;
+  text-align: right;
+}
+
+.insiders__note {
+  margin: 12px 2px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--midas-muted);
+}

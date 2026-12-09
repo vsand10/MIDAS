@@ -715,3 +715,39 @@ export async function getTwitterSentiment(query) {
 export async function getRedditSentiment(query) {
   return getJson(`/sentiment/reddit/${encodeURIComponent(query)}`);
 }
+
+/**
+ * Insider buys and sells for one stock over the last 90 days (open-market trades only).
+ * Returns {
+ *   symbol, days,
+ *   summary: { signal: "buying"|"selling"|"mixed"|"none", headline, buyInsiders, sellInsiders,
+ *              buyTransactions, sellTransactions, buyValue, sellValue },
+ *   transactions: [{ name, title, type: "buy"|"sell", date, shares, price, value }]  newest first
+ * }
+ */
+export async function getInsiders(symbol) {
+  const sym = symbol.toUpperCase();
+  if (!USE_MOCK_DATA) {
+    return getJson(`/stocks/${sym}/insiders`);
+  }
+  await wait();
+  return {
+    symbol: sym,
+    days: 90,
+    summary: {
+      signal: "buying",
+      headline: "2 insiders bought and 1 sold in the last 90 days",
+      buyInsiders: 2,
+      sellInsiders: 1,
+      buyTransactions: 2,
+      sellTransactions: 1,
+      buyValue: 1250000,
+      sellValue: 300000,
+    },
+    transactions: [
+      { name: "Jane Doe", title: "CEO", type: "buy", date: "2026-11-20", shares: 5000, price: 150, value: 750000 },
+      { name: "John Roe", title: "Director", type: "sell", date: "2026-11-02", shares: 2000, price: 150, value: 300000 },
+      { name: "Sam Poe", title: "CFO", type: "buy", date: "2026-10-15", shares: 3333, price: 150, value: 500000 },
+    ],
+  };
+}

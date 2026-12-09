@@ -5,10 +5,11 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from app.deps import get_current_user
-from app.routers import account, market, news, why
+from app.routers import account, insiders, market, news, why
 from app.services import (
     alphavantage,
     gemini,
+    insider_service,
     market_service,
     news_search,
     news_service,
@@ -22,6 +23,7 @@ def clear_caches():
     market_service._cache.clear()
     news_service._cache.clear()
     news_search._cache.clear()
+    insider_service._cache.clear()
     why_service._cache.clear()
     alphavantage._listing_cache.clear()
 
@@ -49,6 +51,7 @@ def app():
     app = FastAPI()
     app.include_router(market.router)
     app.include_router(news.router)
+    app.include_router(insiders.router)
     app.include_router(why.router)
     app.include_router(account.router)
     return app

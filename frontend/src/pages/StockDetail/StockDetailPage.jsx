@@ -17,13 +17,14 @@ import {
   removeFromWatchlist,
   getTwitterSentiment,
   getRedditSentiment,
+  getInsiders,
   getWhyItMoved,
 } from "../../services/stockservice";
 import { formatCompact, formatMoneyCompact, formatPrice } from "../../utils/format";
 import { comparisonItems, formatChange } from "../WhyMoved/sourceFormat";
 import "./StockDetailPage.css";
 
-const TABS = ["Overview", "Why it moved", "News", "Sentiment"];
+const TABS = ["Overview", "Why it moved", "News", "Sentiment", "Insiders"];
 
 export default function StockDetailPage() {
   const { symbol } = useParams();
@@ -150,6 +151,8 @@ export default function StockDetailPage() {
           ) : (
             <p>Loading stock details…</p>
           )
+        ) : tab === "Insiders" ? (
+          <InsidersPanel symbol={symbol.toUpperCase()} />
         ) : (
           <div className="card stock__coming-soon">
             <p>{tab} is coming soon.</p>
@@ -465,6 +468,88 @@ function SentimentScores({ title, result }) {
     <section className="card" aria-label={title}>
       <h2 className="header_name">{title}</h2>
       {content}
+    </section>
+  );
+}
+
+const SIGNAL_LABELS = {
+  buying: "Net buying",
+  selling: "Net selling",
+  mixed: "Mixed",
+  none: "No activity",
+};
+
+/** "Insiders" tab: recent open-market buys and sells by company insiders, with a one-line signal */
+function InsidersPanel({ symbol }) {
+  const insiders = useAsync(() => getInsiders(symbol), [symbol]);
+  const { data } = insiders;
+
+  return (
+    <section className="section stock__section" aria-label={`Insider activity for ${symbol}`}>
+      <div className="section__header">
+        <h2 className="section__title">Insider Activity</h2>
+      </div>
+
+      {insiders.loading && !data ? (
+        <p className="header_para">Loading insider activity…</p>
+      ) : insiders.error ? (
+        <div className="card error-state" role="alert">
+          Couldn't load insider activity.
+          <br />
+          <button type="button" onClick={insiders.reload}>
+            Try again
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="card insiders__summary">
+            <span className={`insiders__signal insiders__signal--${data.summary.signal}`}>
+              {SIGNAL_LABELS[data.summary.signal]}
+            </span>
+            <p className="insiders__headline">{data.summary.headline}</p>
+            {data.summary.signal !== "none" && (
+              <p className="insiders__totals">
+                Bought {formatMoneyCompact(data.summary.buyValue)} · Sold{" "}
+                {formatMoneyCompact(data.summary.sellValue)}
+              </p>
+            )}
+          </div>
+
+          {data.transactions.length > 0 && (
+            <ul className="insiders__list">
+              {data.transactions.map((t, i) => (
+                <li key={`${t.name}-${t.date}-${i}`} className="card insiders__row">
+                  <span className={`insiders__type insiders__type--${t.type}`}>
+                    {t.type === "buy" ? "Bought" : "Sold"}
+                  </span>
+                  <div className="insiders__who">
+                    <span className="insiders__name">{t.name}</span>
+                    {t.title && <span className="insiders__role">{t.title}</span>}
+                  </div>
+                  <div className="insiders__amount">
+                    <span>{formatCompact(t.shares)} shares</span>
+                    <span className="insiders__sub">
+                      {t.price != null ? `at ${formatPrice(t.price)}` : "price not reported"}
+                    </span>
+                  </div>
+                  <time className="insiders__date" dateTime={t.date}>
+                    {new Date(`${t.date}T00:00:00`).toLocaleDateString("en-US", {
+                      month: "short",
+                      day: "numeric",
+                    })}
+                  </time>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          <p className="insiders__note">
+            Open-market buys and sells reported to the SEC in the last {data.days} days. Filings can
+            be a few days late. Insiders sell for many reasons, so this is information, not a
+            recommendation.
+          </p>
+        </>
+      )}
     </section>
   );
 }
