@@ -11,7 +11,7 @@ from google.cloud import firestore
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.deps import get_current_user, init_firebase
-from app.routers import account, chat, market, news, trending, why
+from app.routers import account, chat, insiders, market, news, trending, why
 from app.routers.sentiment_analysis import router as sentiment_router
 from app.services import news_alerts, trending_service
 from app.services.alphavantage import entitlement, quote_price
@@ -33,6 +33,7 @@ app = FastAPI(title="MIDAS API")
 # Home market data and stock news routes (see app/routers)
 app.include_router(market.router)
 app.include_router(news.router)
+app.include_router(insiders.router)
 app.include_router(chat.router)
 app.include_router(why.router)
 app.include_router(account.router)
